@@ -1,0 +1,13 @@
+# Viser de aktive Nilan-alarmer som tekst
+template:
+  - sensor:
+      - name: "Nilan aktive alarmer"
+        unique_id: nilan_aktive_alarmer
+        icon: mdi:alarm-light
+        state: >
+          {% set id = 'binary_sensor.nilan_compact_p_nilan_alarm_aktiv' %}
+          {% set a = state_attr(id, 'alarmer') or [] %}
+          {% if a %}{{ a | join(', ') | truncate(250) }}
+          {% elif is_state(id, 'on') %}Ukendt alarm - se panelet
+          {% elif is_state(id, 'off') %}Ingen
+          {% else %}Ukendt{% endif %}

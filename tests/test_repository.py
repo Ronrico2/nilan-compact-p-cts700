@@ -17,7 +17,7 @@ def test_manifests_are_valid_json() -> None:
     hacs = json.loads((ROOT / "hacs.json").read_text())
 
     assert manifest["domain"] == "nilan_cts700"
-    assert manifest["version"] == "1.0.5"
+    assert manifest["version"] == "1.0.7"
     assert hacs["name"] == manifest["name"]
 
 
@@ -32,6 +32,40 @@ def test_dashboard_is_valid_and_has_no_duplicate_heating_button() -> None:
     ]
     assert len(heating) == 1
     assert dashboard["image"].startswith("/nilan_cts700_static/")
+
+
+def test_dashboard_has_distinct_images_for_every_control_state() -> None:
+    """Every displayed state must resolve to a visibly distinct asset."""
+    dashboard = yaml.safe_load((ROOT / "dashboard" / "nilan_panel.yaml").read_text())
+    controls = [
+        element
+        for element in dashboard["elements"]
+        if element.get("entity")
+        in {
+            "select.nilan_compact_p_nilan_ventilationstrin",
+            "switch.nilan_air9_nilan_centralvarme_drift",
+        }
+    ]
+
+    assert len(controls) == 2
+    for control in controls:
+        normal_images = [
+            path
+            for state, path in control["state_image"].items()
+            if state not in {"unknown", "unavailable"}
+        ]
+        assert len(normal_images) == len(set(normal_images))
+
+
+def test_write_only_controls_keep_the_last_successful_command() -> None:
+    """Guard the optimistic state needed by affected CTS700/AIR9 firmware."""
+    select_source = (COMPONENT / "select.py").read_text()
+    switch_source = (COMPONENT / "switch.py").read_text()
+
+    assert "self._commanded_option = option" in select_source
+    assert "return self._commanded_option" in select_source
+    assert "optimistic=True" in switch_source
+    assert "self._optimistic_is_on = turn_on" in switch_source
 
 
 def test_every_dashboard_image_exists() -> None:

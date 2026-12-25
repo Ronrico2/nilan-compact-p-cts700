@@ -20,6 +20,7 @@ class NilanSwitchDescription(SwitchEntityDescription):
 
     role: str
     address: int
+    optimistic: bool = False
 
 
 SWITCHES: tuple[NilanSwitchDescription, ...] = (
@@ -50,6 +51,10 @@ SWITCHES: tuple[NilanSwitchDescription, ...] = (
         role=ROLE_AIR9,
         address=20602,
         icon="mdi:radiator",
+        # Some AIR9 firmware accepts writes to 20602 but keeps returning 0.
+        # Preserve the last successful command so toggle and dashboard colour
+        # remain usable instead of immediately falling back to off.
+        optimistic=True,
     ),
     NilanSwitchDescription(
         key="nilan_buffer_electric_supplement",
@@ -95,17 +100,39 @@ class NilanSwitch(NilanEntity, SwitchEntity):
             address=description.address,
         )
         self.entity_description = description
+        self._optimistic_is_on: bool | None = None
+        self._attr_assumed_state = description.optimistic
 
     @property
     def is_on(self) -> bool | None:
         """Return the current switch state."""
+        if self.entity_description.optimistic and self._optimistic_is_on is not None:
+            return self._optimistic_is_on
         value = self.raw_value()
         return None if value is None else value == 1
 
     async def async_turn_on(self, **kwargs) -> None:
         """Turn the setting on."""
-        await self.coordinator.async_write(self.role, self.entity_description.address, 1)
+        await self._async_set_state(True)
 
     async def async_turn_off(self, **kwargs) -> None:
         """Turn the setting off."""
-        await self.coordinator.async_write(self.role, self.entity_description.address, 0)
+        await self._async_set_state(False)
+
+    async def _async_set_state(self, turn_on: bool) -> None:
+        """Write a switch command and retain it for write-only-style firmware."""
+        previous_state = self._optimistic_is_on
+        if self.entity_description.optimistic:
+            self._optimistic_is_on = turn_on
+            self.async_write_ha_state()
+
+        try:
+            await self.coordinator.async_write(
+                self.role,
+                self.entity_description.address,
+                int(turn_on),
+            )
+        except Exception:
+            self._optimistic_is_on = previous_state
+            self.async_write_ha_state()
+            raise

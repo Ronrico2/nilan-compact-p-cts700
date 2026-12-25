@@ -1,5 +1,22 @@
 # Ændringslog
 
+## 1.0.7
+
+- Aktive alarmkoder vises som attributten `alarmer` på `Nilan alarm aktiv`.
+- Valgfri tekstsensor til alarmerne i `extras/nilan_alarm.yaml`.
+- AIR9 centralvarme læser nu aktuel temperatur fra register 20686.
+- Rettet links til repositoryet.
+
+## 1.0.6
+
+- Varmepumpens Til/Fra-knap bevarer nu den senest udførte kommando på AIR9-
+  firmware, som accepterer skrivningen, men fortsat returnerer `0` ved aflæsning.
+  Det gør også næste `toggle`-kommando korrekt og får dashboardknappen til at
+  skifte mellem grå og grøn.
+- Ventilationsvælgeren bevarer nu det senest valgte trin. Picture Elements-
+  grafikken følger derfor `Slukket` og trin 1–4 i stedet for at falde tilbage
+  til trin 2 ud fra den målte ventilatorprocent.
+
 ## 1.0.5
 
 - Gendannet det komplette `nilan_panel.png`, som ved en tidligere pakning blev

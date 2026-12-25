@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from time import monotonic
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
@@ -13,8 +12,6 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN, FAN_COMMANDS, FAN_OPTIONS, ROLE_COMPACT
 from .coordinator import NilanDataUpdateCoordinator
 from .entity import NilanEntity
-
-OPTIMISTIC_TIMEOUT = 45
 
 
 async def async_setup_entry(
@@ -42,19 +39,20 @@ class NilanVentilationSelect(NilanEntity, SelectEntity):
             role=ROLE_COMPACT,
             address=21771,
         )
-        self._optimistic_option: str | None = None
-        self._optimistic_until = 0.0
+        # CTS700 exposes the measured fan percentage, but not a reliable
+        # readable register for the last user-function level command. Keep the
+        # commanded option locally so the selector and Picture Elements image
+        # do not jump back to whichever configured level happens to be nearest
+        # to the measured percentage.
+        self._commanded_option: str | None = None
+        self._attr_assumed_state = True
 
     @property
     def current_option(self) -> str | None:
-        """Infer the active level from pause state and actual fan speed."""
-        measured_option = self._measured_option()
-        if self._optimistic_option is None:
-            return measured_option
-        if measured_option == self._optimistic_option or monotonic() >= self._optimistic_until:
-            self._optimistic_option = None
-            return measured_option
-        return self._optimistic_option
+        """Return the commanded level, or infer an initial level after startup."""
+        if self._commanded_option is not None:
+            return self._commanded_option
+        return self._measured_option()
 
     def _measured_option(self) -> str | None:
         """Calculate the measured ventilation level."""
@@ -81,8 +79,8 @@ class NilanVentilationSelect(NilanEntity, SelectEntity):
         if option not in FAN_OPTIONS:
             raise ValueError(f"Ukendt ventilationstrin: {option}")
 
-        self._optimistic_option = option
-        self._optimistic_until = monotonic() + OPTIMISTIC_TIMEOUT
+        previous_option = self._commanded_option
+        self._commanded_option = option
         self.async_write_ha_state()
 
         try:
@@ -98,13 +96,13 @@ class NilanVentilationSelect(NilanEntity, SelectEntity):
                     ROLE_COMPACT, 4747, FAN_COMMANDS[option]
                 )
         except Exception:
-            self._optimistic_option = None
+            self._commanded_option = previous_option
             self.async_write_ha_state()
             raise
 
         self.hass.async_create_task(self._async_delayed_refresh())
 
     async def _async_delayed_refresh(self) -> None:
-        """Confirm the commanded fan level without delaying the UI action."""
+        """Refresh measured ventilation data without replacing the command."""
         await asyncio.sleep(2)
         await self.coordinator.async_request_refresh()

@@ -26,6 +26,42 @@ class NilanBinarySensorDescription(BinarySensorEntityDescription):
     address: int
 
 
+ALARM_CODES: dict[int, str] = {
+    22505: "Fejl i intern database",
+    22507: "Skift udeluftfilter",
+    22508: "Skift udsugningsfilter",
+    22512: "Overophedning i el-eftervarmeflade",
+    22514: "Frostrisiko i eftervarmeflade",
+    22515: "Forhøjet frostrisiko i eftervarmeflade",
+    22516: "Høj frostrisiko i eftervarmeflade",
+    22518: "For mange kompressorstarter",
+    22519: "Fejl ved opstart af software",
+    22520: "Afrimningstid overskredet",
+    22521: "Brandindgang aktiveret",
+    22524: "Opstart af funktion tog for lang tid",
+    22529: "Kommunikation med slave-enhed tabt",
+    22531: "Afrimningsfejl",
+    22541: "Frostsikring",
+    22544: "Anodefejl i varmtvandsbeholder",
+    22546: "Anti-legionella fejlede",
+    22547: "Afrimningsfejl (advarsel)",
+    22549: "Kompressor højtryksalarm",
+    22562: "Fejl i databaseparametre",
+    22565: "Slave-enhed har skiftet type",
+    22566: "Kompressor højtryksfejl",
+    22567: "Kompressor lavtryksfejl",
+    22568: "Driftskonflikt i systemet",
+    22569: "Læk i brinekreds (BAH)",
+    22573: "T16/T17 for lav under afrimning",
+    22574: "Brinelæk i jordkreds",
+    22575: "Følerfejl",
+    22577: "Alvorlig klixonfejl",
+    22578: "Klixonfejl (advarsel)",
+    22579: "Højtryksadvarsel",
+    22580: "Fordampertemperatur for lav",
+}
+
+
 BINARY_SENSORS: tuple[NilanBinarySensorDescription, ...] = (
     NilanBinarySensorDescription(
         key="nilan_bypass_open",
@@ -121,6 +157,20 @@ class NilanBinarySensor(NilanEntity, BinarySensorEntity):
             address=description.address,
         )
         self.entity_description = description
+
+    @property
+    def extra_state_attributes(self):
+        """List the active alarm codes on the alarm sensor."""
+        if self.entity_description.key != "nilan_alarm_active":
+            return None
+        data = self.coordinator.data or {}
+        return {
+            "alarmer": [
+                f"ID{address - 22500:03d} {text}"
+                for address, text in ALARM_CODES.items()
+                if data.get((ROLE_COMPACT, address))
+            ]
+        }
 
     @property
     def is_on(self) -> bool | None:
